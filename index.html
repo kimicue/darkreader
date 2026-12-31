@@ -72,6 +72,21 @@
   }
   .tool-btn[aria-pressed="true"]{background:var(--accent-soft);border-color:rgba(233,180,91,.5);color:var(--accent)}
   .tool-btn:hover:not(:disabled){border-color:#3a4150}
+  .download-btn{
+    display:inline-flex;align-items:center;gap:7px;min-height:42px;padding:0 16px;
+    border:1px solid rgba(233,180,91,.65);border-radius:999px;font-size:14px;font-weight:800;
+    background:var(--accent-soft);color:var(--accent);white-space:nowrap;
+  }
+  .download-btn:hover:not(:disabled){background:rgba(233,180,91,.24)}
+  .download-btn:disabled{opacity:.38;cursor:default}
+  #download-progress{position:fixed;inset:0;z-index:90;background:rgba(5,6,8,.78);display:flex;align-items:center;justify-content:center;padding:20px}
+  #download-progress[hidden]{display:none}
+  .dl-card{width:min(380px,100%);background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:26px;box-shadow:0 30px 70px rgba(0,0,0,.65);text-align:center}
+  .dl-card h2{margin:0 0 8px;font-size:18px}
+  .dl-card p{margin:0 0 16px;color:var(--muted);font-size:14px;line-height:1.6}
+  .dl-bar{height:10px;border-radius:5px;background:#313743;overflow:hidden;margin-bottom:18px}
+  .dl-bar div{height:100%;width:0;background:var(--accent);border-radius:5px;transition:width .2s}
+  .dl-card button{width:100%;border:1px solid var(--line);border-radius:12px;background:var(--panel-2);font-weight:700;min-height:48px}
 
   /* ---------- settings panel ---------- */
   #settings{
@@ -271,6 +286,10 @@
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/></svg>
     반전
   </button>
+  <button class="download-btn" id="download-btn" type="button" disabled title="지금 화면 설정 그대로 다크 PDF 파일로 저장">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>
+    다크 PDF 다운로드
+  </button>
   <button class="tool-btn" id="settings-btn" type="button" aria-expanded="false" aria-controls="settings">
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/></svg>
     눈 편하게 조절
@@ -329,7 +348,7 @@
     </button>
     <div class="drop-hint">또는 PDF 파일을 이 화면에 끌어다 놓으세요</div>
     <div class="feature-row" aria-hidden="true">
-      <span>색상 반전</span><span>밝기 · 대비 조절</span><span>따뜻한 밤 모드</span><span>연속 스크롤</span>
+      <span>색상 반전</span><span>밝기 · 대비 조절</span><span>따뜻한 밤 모드</span><span>다크 PDF 다운로드</span>
     </div>
   </div>
 </main>
@@ -365,9 +384,19 @@
   </div>
 </div>
 
+<div id="download-progress" hidden role="dialog" aria-modal="true" aria-labelledby="dl-title">
+  <div class="dl-card">
+    <h2 id="dl-title">다크 PDF 만드는 중</h2>
+    <p id="dl-status">준비 중이에요…</p>
+    <div class="dl-bar"><div id="dl-bar-fill"></div></div>
+    <button type="button" id="dl-cancel">취소</button>
+  </div>
+</div>
+
 <input type="file" id="file-input" accept="application/pdf,.pdf" hidden>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 (function(){
   "use strict";
@@ -378,6 +407,8 @@
       invertBtn=$("invert-btn"), toastEl=$("toast");
 
   var pdfDoc=null, numPages=0, currentPage=1, zoom=1, singleMode=false;
+  var currentFileName="";
+  var downloadBtn=$("download-btn");
   var pageSizes=[];        // {w,h} in pdf points
   var pageEls=[];          // wrap elements
   var renderTasks={};      // pageNum -> task
@@ -418,17 +449,16 @@
     light:{invert:82,bright:103,contrast:90,sepia:10}
   };
 
+  function currentFilter(){
+    if(!invertOn) return "none";
+    return "invert("+sliders.invert.value+"%)"
+      +(hueKeep.checked?" hue-rotate(180deg)":"")
+      +" brightness("+sliders.bright.value+"%)"
+      +" contrast("+sliders.contrast.value+"%)"
+      +" sepia("+sliders.sepia.value+"%)";
+  }
   function applyFilter(){
-    var f;
-    if(!invertOn){
-      f="none";
-    }else{
-      f="invert("+sliders.invert.value+"%)"
-        +(hueKeep.checked?" hue-rotate(180deg)":"")
-        +" brightness("+sliders.bright.value+"%)"
-        +" contrast("+sliders.contrast.value+"%)"
-        +" sepia("+sliders.sepia.value+"%)";
-    }
+    var f=currentFilter();
     document.documentElement.style.setProperty("--pdf-filter",f);
     document.body.classList.toggle("original",!invertOn);
     invertBtn.setAttribute("aria-pressed",String(invertOn));
@@ -662,6 +692,99 @@
   $("mode-scroll").addEventListener("click",function(){ setMode(false); });
   $("mode-single").addEventListener("click",function(){ setMode(true); });
 
+  /* ---------- download dark PDF ---------- */
+  var downloading=false, downloadCancelled=false;
+  $("dl-cancel").addEventListener("click",function(){ downloadCancelled=true; });
+
+  function nextFrame(){
+    return new Promise(function(resolve){ requestAnimationFrame(resolve); });
+  }
+
+  downloadBtn.addEventListener("click",function(){
+    if(!pdfDoc || downloading) return;
+    if(!window.jspdf || !window.jspdf.jsPDF){
+      toast("다운로드 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 눌러주세요.",true);
+      return;
+    }
+    if(!invertOn){
+      toast("반전이 꺼져 있어서 원본 색 그대로 저장돼요. 어둡게 저장하려면 반전을 켜주세요.");
+    }
+    downloading=true;
+    downloadCancelled=false;
+    downloadBtn.disabled=true;
+    var progress=$("download-progress"), status=$("dl-status"), fill=$("dl-bar-fill");
+    progress.hidden=false;
+    status.textContent="준비 중이에요…";
+    fill.style.width="0%";
+
+    var doc=pdfDoc, total=numPages;
+    var filter=currentFilter();
+    var out=null;
+    var SCALE=1.5, JPEG_Q=0.85;
+
+    function renderOne(n){
+      return doc.getPage(n).then(function(page){
+        var size=pageSizes[n-1]||{w:612,h:792};
+        var viewport=page.getViewport({scale:SCALE});
+        var src=document.createElement("canvas");
+        src.width=Math.floor(viewport.width);
+        src.height=Math.floor(viewport.height);
+        var sctx=src.getContext("2d");
+        sctx.fillStyle="#ffffff";
+        sctx.fillRect(0,0,src.width,src.height);
+        return page.render({canvasContext:sctx,viewport:viewport}).promise.then(function(){
+          var dst=document.createElement("canvas");
+          dst.width=src.width; dst.height=src.height;
+          var dctx=dst.getContext("2d");
+          dctx.fillStyle=invertOn?"#000000":"#ffffff";
+          dctx.fillRect(0,0,dst.width,dst.height);
+          if(filter!=="none") dctx.filter=filter;
+          dctx.drawImage(src,0,0);
+          src.width=0; src.height=0;
+          var img=dst.toDataURL("image/jpeg",JPEG_Q);
+          dst.width=0; dst.height=0;
+          return {img:img,w:size.w,h:size.h};
+        });
+      });
+    }
+
+    var chain=Promise.resolve();
+    var _loop=function(n){
+      if(n>total) return Promise.resolve();
+      if(downloadCancelled) return Promise.reject(new Error("cancelled"));
+      status.textContent="만드는 중 "+n+" / "+total+"페이지";
+      fill.style.width=Math.round((n-1)/total*100)+"%";
+      return nextFrame().then(function(){ return renderOne(n); }).then(function(r){
+        if(downloadCancelled) throw new Error("cancelled");
+        var orient=r.w>r.h?"landscape":"portrait";
+        if(!out){
+          out=new window.jspdf.jsPDF({unit:"pt",format:[r.w,r.h],orientation:orient,compress:true});
+        }else{
+          out.addPage([r.w,r.h],orient);
+        }
+        out.addImage(r.img,"JPEG",0,0,r.w,r.h);
+        fill.style.width=Math.round(n/total*100)+"%";
+        return _loop(n+1);
+      });
+    };
+
+    chain.then(function(){ return _loop(1); }).then(function(){
+      var base=(currentFileName||"document").replace(/\.pdf$/i,"");
+      out.save(base+"-dark.pdf");
+      toast("다크 PDF를 다운로드했어요: "+base+"-dark.pdf");
+    }).catch(function(err){
+      if(err && err.message==="cancelled"){
+        toast("다운로드를 취소했어요.");
+      }else{
+        toast("다크 PDF를 만들지 못했어요. 페이지가 많으면 메모리가 부족할 수 있어요.",true);
+      }
+    }).then(function(){
+      downloading=false;
+      progress.hidden=true;
+      downloadBtn.disabled=!pdfDoc;
+    });
+  });
+
   /* ---------- keyboard ---------- */
   document.addEventListener("keydown",function(e){
     if(!pdfDoc) return;
@@ -754,6 +877,8 @@
     if(pdfDoc){ try{ pdfDoc.destroy(); }catch(e){} }
     if(observer) observer.disconnect();
     pdfDoc=doc; numPages=doc.numPages; currentPage=1; zoom=1;
+    currentFileName=name;
+    downloadBtn.disabled=false;
     pageSizes=[]; pageEls=[]; rendered={}; renderTasks={};
 
     var jobs=[];
