@@ -1,0 +1,815 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>PDF 다크 리더</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+<style>
+  :root{
+    --bg:#0e1013;
+    --bg-viewer:#08090b;
+    --panel:#171a1f;
+    --panel-2:#1e2229;
+    --line:#2a2f38;
+    --text:#ece9e2;
+    --muted:#9aa1ad;
+    --faint:#6b7280;
+    --accent:#e9b45b;
+    --accent-ink:#241a08;
+    --accent-soft:rgba(233,180,91,.14);
+    --danger:#f08a7a;
+    --pdf-filter:invert(90%) hue-rotate(180deg) brightness(100%) contrast(95%) sepia(15%);
+    --page-w:800px;
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--text);
+    font-family:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Segoe UI","Malgun Gothic",sans-serif;
+    -webkit-font-smoothing:antialiased;
+    display:flex;flex-direction:column;overflow:hidden;
+  }
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:40px}
+  button:disabled{opacity:.38;cursor:default}
+  input{font:inherit}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+
+  /* ---------- top bar ---------- */
+  header{
+    flex:0 0 auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line);
+    position:relative;z-index:30;
+  }
+  .open-btn{
+    display:inline-flex;align-items:center;gap:8px;
+    background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:15px;
+    padding:0 18px;border-radius:999px;min-height:42px;white-space:nowrap;
+  }
+  .open-btn:hover{filter:brightness(1.06)}
+  .open-btn svg{flex:0 0 auto}
+  .file-name{
+    flex:1 1 120px;min-width:0;font-size:14px;color:var(--muted);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .file-name strong{color:var(--text);font-weight:600}
+  .seg{
+    display:inline-flex;background:var(--bg);border:1px solid var(--line);
+    border-radius:999px;padding:3px;gap:2px;
+  }
+  .seg button{
+    min-height:36px;padding:0 14px;border-radius:999px;font-size:13.5px;color:var(--muted);
+    white-space:nowrap;font-weight:600;
+  }
+  .seg button[aria-pressed="true"]{background:var(--panel-2);color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
+  .tool-btn{
+    display:inline-flex;align-items:center;gap:7px;min-height:42px;padding:0 14px;
+    border:1px solid var(--line);border-radius:999px;font-size:14px;font-weight:600;
+    background:var(--panel-2);white-space:nowrap;
+  }
+  .tool-btn[aria-pressed="true"]{background:var(--accent-soft);border-color:rgba(233,180,91,.5);color:var(--accent)}
+  .tool-btn:hover:not(:disabled){border-color:#3a4150}
+
+  /* ---------- settings panel ---------- */
+  #settings{
+    position:absolute;top:calc(100% + 8px);right:12px;width:min(340px,calc(100vw - 24px));
+    background:var(--panel);border:1px solid var(--line);border-radius:18px;
+    padding:18px;box-shadow:0 24px 60px rgba(0,0,0,.55);z-index:40;
+    max-height:calc(100dvh - 96px);overflow-y:auto;overscroll-behavior:contain;
+  }
+  #settings[hidden]{display:none}
+  #settings h2{margin:0 0 4px;font-size:16px}
+  #settings .sub{margin:0 0 14px;font-size:13px;color:var(--muted);line-height:1.5}
+  .presets{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+  .presets button{
+    min-height:38px;padding:0 14px;border-radius:999px;border:1px solid var(--line);
+    background:var(--panel-2);font-size:13.5px;font-weight:600;
+  }
+  .presets button:hover{border-color:rgba(233,180,91,.55);color:var(--accent)}
+  .slider-row{margin-bottom:16px}
+  .slider-row .lab{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+  .slider-row label{font-size:14px;font-weight:600}
+  .slider-row .val{font-size:13px;color:var(--accent);font-variant-numeric:tabular-nums;font-weight:700}
+  .slider-row .hint{font-size:12px;color:var(--faint);margin-top:3px;line-height:1.45}
+  input[type="range"]{
+    -webkit-appearance:none;appearance:none;width:100%;height:36px;background:transparent;cursor:pointer;margin:0;
+  }
+  input[type="range"]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:#313743}
+  input[type="range"]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:var(--accent);
+    margin-top:-9px;border:3px solid #14161a;box-shadow:0 2px 8px rgba(0,0,0,.5);
+  }
+  input[type="range"]::-moz-range-track{height:6px;border-radius:3px;background:#313743}
+  input[type="range"]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--accent);border:3px solid #14161a}
+  .check-row{
+    display:flex;align-items:center;gap:10px;padding:10px 0 2px;border-top:1px solid var(--line);
+    font-size:14px;font-weight:600;cursor:pointer;min-height:44px;
+  }
+  .check-row input{width:20px;height:20px;accent-color:var(--accent);flex:0 0 auto;margin:0}
+  .check-row small{display:block;font-weight:400;color:var(--muted);font-size:12.5px;margin-top:2px;line-height:1.45}
+  .reset-btn{width:100%;margin-top:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel-2);font-weight:600;font-size:14px;min-height:44px}
+
+  /* ---------- empty state ---------- */
+  #empty{
+    flex:1;overflow-y:auto;display:flex;align-items:center;justify-content:center;
+    padding:28px 18px calc(28px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    background:
+      radial-gradient(700px 420px at 50% -10%,rgba(233,180,91,.09),transparent 65%),
+      var(--bg);
+  }
+  #empty[hidden]{display:none}
+  .drop-card{
+    width:min(620px,100%);text-align:center;border:1.5px dashed #3a4150;border-radius:24px;
+    padding:44px 28px 36px;background:rgba(23,26,31,.65);
+  }
+  .drop-card.dragging{border-color:var(--accent);background:var(--accent-soft)}
+  .moon{
+    width:72px;height:72px;margin:0 auto 20px;border-radius:50%;
+    background:var(--accent-soft);display:flex;align-items:center;justify-content:center;
+  }
+  .drop-card h1{margin:0 0 10px;font-size:clamp(24px,5.5vw,32px);letter-spacing:-.02em;line-height:1.25}
+  .drop-card p{margin:0 auto 24px;color:var(--muted);font-size:15.5px;line-height:1.65;max-width:440px}
+  .drop-card .big-open{
+    display:inline-flex;align-items:center;gap:9px;background:var(--accent);color:var(--accent-ink);
+    font-weight:800;font-size:16.5px;padding:0 30px;min-height:54px;border-radius:999px;
+  }
+  .drop-card .big-open:hover{filter:brightness(1.06)}
+  .drop-hint{margin-top:16px;font-size:13.5px;color:var(--faint)}
+  .feature-row{
+    display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:30px;
+  }
+  .feature-row span{
+    font-size:13px;color:var(--muted);border:1px solid var(--line);background:var(--panel);
+    padding:8px 13px;border-radius:999px;
+  }
+
+  /* ---------- viewer ---------- */
+  #viewer{
+    flex:1;overflow:auto;background:var(--bg-viewer);position:relative;
+    padding:22px 12px calc(110px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    scroll-behavior:smooth;
+  }
+  #viewer[hidden]{display:none}
+  .page-wrap{
+    width:var(--page-w);max-width:none;margin:0 auto 10px;position:relative;
+  }
+  .page-sheet{
+    width:100%;border-radius:6px;overflow:hidden;background:#1b1b1b;
+    box-shadow:0 10px 36px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.06);
+    position:relative;
+  }
+  body.original .page-sheet{background:#fff}
+  .page-sheet canvas{display:block;width:100%;height:100%;filter:var(--pdf-filter)}
+  .page-loading{
+    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    color:var(--faint);font-size:14px;
+  }
+  .page-label{
+    text-align:center;color:var(--faint);font-size:12.5px;padding:2px 0 14px;
+    font-variant-numeric:tabular-nums;
+  }
+  body.single .page-wrap{display:none}
+  body.single .page-wrap.current{display:block}
+
+  /* ---------- floating bottom bar ---------- */
+  #bottombar{
+    position:fixed;left:50%;transform:translateX(-50%);
+    bottom:calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    z-index:30;display:flex;align-items:center;gap:4px;
+    background:rgba(23,26,31,.94);border:1px solid var(--line);border-radius:999px;
+    padding:6px 8px;box-shadow:0 16px 44px rgba(0,0,0,.6);backdrop-filter:blur(10px);
+    max-width:calc(100vw - 16px);
+  }
+  #bottombar[hidden]{display:none}
+  #bottombar button{
+    min-width:42px;min-height:42px;border-radius:999px;font-size:17px;
+    display:inline-flex;align-items:center;justify-content:center;padding:0 8px;
+  }
+  #bottombar button:hover:not(:disabled){background:var(--panel-2)}
+  .page-box{display:flex;align-items:center;gap:5px;font-size:14px;color:var(--muted);white-space:nowrap}
+  #page-input{
+    width:52px;min-height:40px;text-align:center;background:var(--bg);color:var(--text);
+    border:1px solid var(--line);border-radius:10px;font-size:15px;font-weight:700;
+    font-variant-numeric:tabular-nums;padding:0 4px;
+  }
+  .divider{width:1px;height:26px;background:var(--line);margin:0 4px;flex:0 0 auto}
+  #zoom-label{min-width:56px;text-align:center;font-size:13.5px;font-weight:700;font-variant-numeric:tabular-nums}
+  #fit-btn{font-size:13px;font-weight:700;color:var(--muted);padding:0 10px}
+
+  /* ---------- drag overlay / toast / modal ---------- */
+  #drag-overlay{
+    position:fixed;inset:0;z-index:60;background:rgba(8,9,11,.82);
+    display:flex;align-items:center;justify-content:center;pointer-events:none;
+  }
+  #drag-overlay[hidden]{display:none}
+  #drag-overlay div{
+    border:2px dashed var(--accent);border-radius:24px;padding:44px 52px;
+    font-size:20px;font-weight:800;color:var(--accent);text-align:center;background:rgba(233,180,91,.07);
+  }
+  #toast{
+    position:fixed;left:50%;transform:translateX(-50%);
+    bottom:calc(84px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    z-index:70;background:var(--panel-2);border:1px solid var(--line);color:var(--text);
+    padding:13px 20px;border-radius:14px;font-size:14.5px;max-width:calc(100vw - 32px);
+    box-shadow:0 16px 44px rgba(0,0,0,.55);text-align:center;line-height:1.5;
+  }
+  #toast[hidden]{display:none}
+  #toast.error{border-color:rgba(240,138,122,.55);color:#ffd9d2}
+  .modal-back{
+    position:fixed;inset:0;z-index:80;background:rgba(5,6,8,.78);
+    display:flex;align-items:center;justify-content:center;padding:20px;
+  }
+  .modal-back[hidden]{display:none}
+  .modal{
+    width:min(380px,100%);background:var(--panel);border:1px solid var(--line);
+    border-radius:20px;padding:26px;box-shadow:0 30px 70px rgba(0,0,0,.65);
+  }
+  .modal h2{margin:0 0 8px;font-size:18px}
+  .modal p{margin:0 0 16px;color:var(--muted);font-size:14px;line-height:1.6}
+  .modal input[type="password"]{
+    width:100%;min-height:48px;background:var(--bg);border:1px solid var(--line);
+    border-radius:12px;color:var(--text);padding:0 14px;font-size:16px;margin-bottom:14px;
+  }
+  .modal .row{display:flex;gap:10px}
+  .modal .row button{flex:1;border-radius:12px;font-weight:700;min-height:48px}
+  .modal .confirm{background:var(--accent);color:var(--accent-ink)}
+  .modal .cancel{border:1px solid var(--line);background:var(--panel-2)}
+
+  @media (max-width:640px){
+    header{gap:8px;padding:10px 10px}
+    .file-name{order:5;flex-basis:100%;font-size:13px}
+    .seg button{padding:0 11px}
+    .tool-btn{padding:0 11px}
+    .open-btn{padding:0 15px}
+    #viewer{padding-left:6px;padding-right:6px;padding-top:14px}
+    .drop-card{padding:34px 20px 28px}
+    #zoom-label{min-width:48px}
+    #fit-btn{display:none}
+  }
+  @media (prefers-reduced-motion:reduce){
+    #viewer{scroll-behavior:auto}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <button class="open-btn" id="open-btn" type="button">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="m9 15 3-3 3 3"/></svg>
+    PDF 열기
+  </button>
+  <div class="file-name" id="file-name">파일은 이 브라우저 안에서만 열립니다</div>
+
+  <div class="seg" role="group" aria-label="보기 방식">
+    <button type="button" id="mode-scroll" aria-pressed="true">연속 스크롤</button>
+    <button type="button" id="mode-single" aria-pressed="false">한 페이지</button>
+  </div>
+  <button class="tool-btn" id="invert-btn" type="button" aria-pressed="true" title="색상 반전 켜기/끄기">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/></svg>
+    반전
+  </button>
+  <button class="tool-btn" id="settings-btn" type="button" aria-expanded="false" aria-controls="settings">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/></svg>
+    눈 편하게 조절
+  </button>
+
+  <section id="settings" hidden aria-label="화면 조절">
+    <h2>눈 편하게 조절</h2>
+    <p class="sub">슬라이더를 움직이면 바로 적용돼요. 마음에 드는 밝기를 찾아보세요.</p>
+    <div class="presets">
+      <button type="button" data-preset="soft">부드러운 다크</button>
+      <button type="button" data-preset="full">완전 반전</button>
+      <button type="button" data-preset="warm">따뜻한 밤</button>
+      <button type="button" data-preset="light">연한 다크</button>
+    </div>
+
+    <div class="slider-row">
+      <div class="lab"><label for="s-invert">반전 강도</label><span class="val" id="v-invert">90%</span></div>
+      <input type="range" id="s-invert" min="0" max="100" step="1" value="90" aria-label="반전 강도">
+      <div class="hint">낮추면 배경이 회색에 가까워져 대비가 부드러워져요.</div>
+    </div>
+    <div class="slider-row">
+      <div class="lab"><label for="s-bright">밝기</label><span class="val" id="v-bright">100%</span></div>
+      <input type="range" id="s-bright" min="50" max="130" step="1" value="100" aria-label="밝기">
+    </div>
+    <div class="slider-row">
+      <div class="lab"><label for="s-contrast">대비</label><span class="val" id="v-contrast">95%</span></div>
+      <input type="range" id="s-contrast" min="50" max="130" step="1" value="95" aria-label="대비">
+      <div class="hint">글씨가 너무 쨍하면 낮추고, 흐릿하면 올려보세요.</div>
+    </div>
+    <div class="slider-row">
+      <div class="lab"><label for="s-sepia">따뜻한 색</label><span class="val" id="v-sepia">15%</span></div>
+      <input type="range" id="s-sepia" min="0" max="80" step="1" value="15" aria-label="따뜻한 색">
+      <div class="hint">올릴수록 노란빛이 돌아 밤에 읽기 편해져요.</div>
+    </div>
+
+    <label class="check-row">
+      <input type="checkbox" id="hue-keep" checked aria-label="사진·그림 색상 지키기">
+      <span>사진·그림 색상 지키기
+        <small>켜면 사진과 색깔 그림이 원래 색에 가깝게 보여요.</small>
+      </span>
+    </label>
+    <button class="reset-btn" id="reset-btn" type="button">기본값으로 되돌리기</button>
+  </section>
+</header>
+
+<main id="empty">
+  <div class="drop-card" id="drop-card">
+    <div class="moon" aria-hidden="true">
+      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#e9b45b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    </div>
+    <h1>밝은 PDF, 어둡게 바꿔 읽어요</h1>
+    <p>흰 배경에 검은 글씨인 PDF를 어두운 배경에 밝은 글씨로 뒤집어 보여줍니다. 반전 강도, 밝기, 따뜻한 색까지 내 눈에 맞게 조절할 수 있어요.</p>
+    <button class="big-open" id="big-open-btn" type="button">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+      PDF 파일 선택하기
+    </button>
+    <div class="drop-hint">또는 PDF 파일을 이 화면에 끌어다 놓으세요</div>
+    <div class="feature-row" aria-hidden="true">
+      <span>색상 반전</span><span>밝기 · 대비 조절</span><span>따뜻한 밤 모드</span><span>연속 스크롤</span>
+    </div>
+  </div>
+</main>
+
+<main id="viewer" hidden aria-label="PDF 보기"></main>
+
+<nav id="bottombar" hidden aria-label="페이지 이동과 확대">
+  <button type="button" id="prev-btn" aria-label="이전 페이지">‹</button>
+  <div class="page-box">
+    <input id="page-input" type="number" min="1" value="1" aria-label="페이지 번호 입력">
+    <span id="page-total">/ 1</span>
+  </div>
+  <button type="button" id="next-btn" aria-label="다음 페이지">›</button>
+  <div class="divider" aria-hidden="true"></div>
+  <button type="button" id="zoom-out" aria-label="축소">−</button>
+  <span id="zoom-label">100%</span>
+  <button type="button" id="zoom-in" aria-label="확대">+</button>
+  <button type="button" id="fit-btn">너비 맞춤</button>
+</nav>
+
+<div id="drag-overlay" hidden><div>여기에 놓으면<br>바로 열립니다</div></div>
+<div id="toast" hidden role="status"></div>
+
+<div class="modal-back" id="password-back" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pw-title">
+    <h2 id="pw-title">비밀번호가 필요한 PDF예요</h2>
+    <p id="pw-desc">이 파일의 비밀번호를 입력해 주세요.</p>
+    <input type="password" id="pw-input" autocomplete="off" aria-label="PDF 비밀번호">
+    <div class="row">
+      <button type="button" class="cancel" id="pw-cancel">취소</button>
+      <button type="button" class="confirm" id="pw-confirm">열기</button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="file-input" accept="application/pdf,.pdf" hidden>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  var emptyEl=$("empty"), viewer=$("viewer"), bottombar=$("bottombar"),
+      fileInput=$("file-input"), fileNameEl=$("file-name"),
+      settings=$("settings"), settingsBtn=$("settings-btn"),
+      invertBtn=$("invert-btn"), toastEl=$("toast");
+
+  var pdfDoc=null, numPages=0, currentPage=1, zoom=1, singleMode=false;
+  var pageSizes=[];        // {w,h} in pdf points
+  var pageEls=[];          // wrap elements
+  var renderTasks={};      // pageNum -> task
+  var rendered={};         // pageNum -> true
+  var observer=null;
+  var toastTimer=null;
+
+  if (window.pdfjsLib) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  }
+
+  /* ---------- toast ---------- */
+  function toast(msg, isError){
+    toastEl.textContent=msg;
+    toastEl.className=isError?"error":"";
+    toastEl.hidden=false;
+    clearTimeout(toastTimer);
+    toastTimer=setTimeout(function(){ toastEl.hidden=true; }, isError?5200:3200);
+  }
+
+  /* ---------- filter / sliders ---------- */
+  var sliders={
+    invert:$("s-invert"), bright:$("s-bright"),
+    contrast:$("s-contrast"), sepia:$("s-sepia")
+  };
+  var vals={
+    invert:$("v-invert"), bright:$("v-bright"),
+    contrast:$("v-contrast"), sepia:$("v-sepia")
+  };
+  var hueKeep=$("hue-keep");
+  var invertOn=true;
+  var DEFAULTS={invert:90,bright:100,contrast:95,sepia:15};
+  var PRESETS={
+    soft:{invert:90,bright:100,contrast:95,sepia:15},
+    full:{invert:100,bright:100,contrast:100,sepia:0},
+    warm:{invert:92,bright:92,contrast:92,sepia:45},
+    light:{invert:82,bright:103,contrast:90,sepia:10}
+  };
+
+  function applyFilter(){
+    var f;
+    if(!invertOn){
+      f="none";
+    }else{
+      f="invert("+sliders.invert.value+"%)"
+        +(hueKeep.checked?" hue-rotate(180deg)":"")
+        +" brightness("+sliders.bright.value+"%)"
+        +" contrast("+sliders.contrast.value+"%)"
+        +" sepia("+sliders.sepia.value+"%)";
+    }
+    document.documentElement.style.setProperty("--pdf-filter",f);
+    document.body.classList.toggle("original",!invertOn);
+    invertBtn.setAttribute("aria-pressed",String(invertOn));
+    Object.keys(sliders).forEach(function(k){
+      vals[k].textContent=sliders[k].value+"%";
+    });
+  }
+  Object.keys(sliders).forEach(function(k){
+    sliders[k].addEventListener("input",function(){
+      if(!invertOn) invertOn=true;
+      applyFilter();
+    });
+  });
+  hueKeep.addEventListener("change",applyFilter);
+  invertBtn.addEventListener("click",function(){
+    invertOn=!invertOn;
+    applyFilter();
+    toast(invertOn?"반전 모드예요. 어두운 배경으로 보여줍니다.":"원본 모드예요. 원래 색으로 보여줍니다.");
+  });
+  document.querySelectorAll("[data-preset]").forEach(function(btn){
+    btn.addEventListener("click",function(){
+      var p=PRESETS[btn.getAttribute("data-preset")];
+      Object.keys(p).forEach(function(k){ sliders[k].value=p[k]; });
+      invertOn=true;
+      applyFilter();
+    });
+  });
+  $("reset-btn").addEventListener("click",function(){
+    Object.keys(DEFAULTS).forEach(function(k){ sliders[k].value=DEFAULTS[k]; });
+    hueKeep.checked=true; invertOn=true;
+    applyFilter();
+  });
+  applyFilter();
+
+  /* ---------- settings panel ---------- */
+  settingsBtn.addEventListener("click",function(e){
+    e.stopPropagation();
+    var open=settings.hidden;
+    settings.hidden=!open;
+    settingsBtn.setAttribute("aria-expanded",String(open));
+  });
+  settings.addEventListener("click",function(e){ e.stopPropagation(); });
+  document.addEventListener("click",function(){
+    if(!settings.hidden){ settings.hidden=true; settingsBtn.setAttribute("aria-expanded","false"); }
+  });
+  document.addEventListener("keydown",function(e){
+    if(e.key==="Escape" && !settings.hidden){
+      settings.hidden=true; settingsBtn.setAttribute("aria-expanded","false");
+    }
+  });
+
+  /* ---------- layout / zoom ---------- */
+  function fitWidth(){
+    var w=viewer.clientWidth-24;
+    if(window.innerWidth<=640) w=viewer.clientWidth-12;
+    return Math.max(280,Math.min(w,960));
+  }
+  function pageWidthPx(){ return Math.round(fitWidth()*zoom); }
+  function applyPageWidth(){
+    document.documentElement.style.setProperty("--page-w",pageWidthPx()+"px");
+    $("zoom-label").textContent=Math.round(zoom*100)+"%";
+  }
+  function setZoom(z,keepPage){
+    zoom=Math.max(0.4,Math.min(3,z));
+    applyPageWidth();
+    if(pdfDoc){
+      clearAllRendered();
+      if(singleMode){ renderPage(currentPage); }
+      else{
+        observeAll();
+        if(keepPage!==false) scrollToPage(currentPage,false);
+      }
+    }
+  }
+  $("zoom-in").addEventListener("click",function(){ setZoom(zoom*1.2); });
+  $("zoom-out").addEventListener("click",function(){ setZoom(zoom/1.2); });
+  $("fit-btn").addEventListener("click",function(){ setZoom(1); });
+
+  var resizeTimer=null, lastViewerW=0;
+  window.addEventListener("resize",function(){
+    clearTimeout(resizeTimer);
+    resizeTimer=setTimeout(function(){
+      if(!pdfDoc) return;
+      if(Math.abs(viewer.clientWidth-lastViewerW)<8) return;
+      lastViewerW=viewer.clientWidth;
+      applyPageWidth();
+      clearAllRendered();
+      if(singleMode) renderPage(currentPage); else observeAll();
+    },220);
+  });
+
+  /* ---------- rendering ---------- */
+  function clearAllRendered(){
+    Object.keys(renderTasks).forEach(function(n){
+      try{ renderTasks[n].cancel(); }catch(e){}
+    });
+    renderTasks={}; rendered={};
+    pageEls.forEach(function(wrap){
+      var canvas=wrap.querySelector("canvas");
+      if(canvas){ canvas.width=0; canvas.height=0; }
+      var loading=wrap.querySelector(".page-loading");
+      if(loading) loading.style.display="flex";
+    });
+  }
+  function unloadPage(n){
+    if(renderTasks[n]){ try{ renderTasks[n].cancel(); }catch(e){} delete renderTasks[n]; }
+    if(!rendered[n]) return;
+    rendered[n]=false;
+    var wrap=pageEls[n-1]; if(!wrap) return;
+    var canvas=wrap.querySelector("canvas");
+    if(canvas){ canvas.width=0; canvas.height=0; }
+    var loading=wrap.querySelector(".page-loading");
+    if(loading) loading.style.display="flex";
+  }
+  function renderPage(n){
+    if(!pdfDoc || rendered[n] || renderTasks[n]) return;
+    var wrap=pageEls[n-1]; if(!wrap) return;
+    var canvas=wrap.querySelector("canvas");
+    var loading=wrap.querySelector(".page-loading");
+    pdfDoc.getPage(n).then(function(page){
+      if(!pdfDoc) return;
+      var size=pageSizes[n-1];
+      var cssW=pageWidthPx();
+      var scale=cssW/size.w;
+      var dpr=Math.min(window.devicePixelRatio||1,2);
+      var viewport=page.getViewport({scale:scale*dpr});
+      canvas.width=Math.floor(viewport.width);
+      canvas.height=Math.floor(viewport.height);
+      var ctx=canvas.getContext("2d");
+      ctx.fillStyle="#ffffff";
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      var task=page.render({canvasContext:ctx,viewport:viewport});
+      renderTasks[n]=task;
+      task.promise.then(function(){
+        delete renderTasks[n];
+        rendered[n]=true;
+        if(loading) loading.style.display="none";
+      }).catch(function(err){
+        delete renderTasks[n];
+        if(err && err.name!=="RenderingCancelledException"){
+          if(loading) loading.textContent="이 페이지를 불러오지 못했어요";
+        }
+      });
+    }).catch(function(){
+      if(loading) loading.textContent="이 페이지를 불러오지 못했어요";
+    });
+  }
+  function observeAll(){
+    if(observer) observer.disconnect();
+    if(singleMode) return;
+    observer=new IntersectionObserver(function(entries){
+      entries.forEach(function(entry){
+        var n=Number(entry.target.getAttribute("data-page"));
+        if(entry.isIntersecting) renderPage(n);
+        else unloadPage(n);
+      });
+    },{root:viewer,rootMargin:"140% 0px 140% 0px"});
+    pageEls.forEach(function(wrap){ observer.observe(wrap); });
+  }
+
+  /* ---------- page navigation ---------- */
+  function updatePageUI(){
+    var input=$("page-input");
+    if(document.activeElement!==input) input.value=currentPage;
+    $("page-total").textContent="/ "+numPages;
+    $("prev-btn").disabled=currentPage<=1;
+    $("next-btn").disabled=currentPage>=numPages;
+  }
+  function scrollToPage(n,smooth){
+    var wrap=pageEls[n-1]; if(!wrap) return;
+    var top=wrap.offsetTop-14;
+    viewer.scrollTo({top:top,behavior:smooth?"smooth":"auto"});
+  }
+  function goToPage(n,smooth){
+    if(!pdfDoc) return;
+    n=Math.max(1,Math.min(numPages,Math.round(n)||1));
+    currentPage=n;
+    if(singleMode){
+      pageEls.forEach(function(w,i){ w.classList.toggle("current",i===n-1); });
+      viewer.scrollTop=0;
+      renderPage(n);
+      if(n<numPages) renderPage(n+1);
+    }else{
+      scrollToPage(n,smooth!==false);
+    }
+    updatePageUI();
+  }
+  $("prev-btn").addEventListener("click",function(){ goToPage(currentPage-1); });
+  $("next-btn").addEventListener("click",function(){ goToPage(currentPage+1); });
+  $("page-input").addEventListener("change",function(){
+    goToPage(Number(this.value));
+    this.blur();
+  });
+  $("page-input").addEventListener("keydown",function(e){
+    if(e.key==="Enter"){ goToPage(Number(this.value)); this.blur(); }
+  });
+
+  var scrollTick=false;
+  viewer.addEventListener("scroll",function(){
+    if(singleMode||!pdfDoc||scrollTick) return;
+    scrollTick=true;
+    requestAnimationFrame(function(){
+      scrollTick=false;
+      var mid=viewer.scrollTop+viewer.clientHeight*0.38;
+      var best=1,bestDist=Infinity;
+      pageEls.forEach(function(wrap,i){
+        var center=wrap.offsetTop+wrap.offsetHeight/2;
+        var d=Math.abs(center-mid);
+        if(d<bestDist){ bestDist=d; best=i+1; }
+      });
+      if(best!==currentPage){ currentPage=best; updatePageUI(); }
+    });
+  });
+
+  /* ---------- view mode ---------- */
+  function setMode(single){
+    singleMode=single;
+    document.body.classList.toggle("single",single);
+    $("mode-scroll").setAttribute("aria-pressed",String(!single));
+    $("mode-single").setAttribute("aria-pressed",String(single));
+    if(!pdfDoc) return;
+    if(single){
+      if(observer) observer.disconnect();
+      goToPage(currentPage,false);
+    }else{
+      pageEls.forEach(function(w){ w.classList.remove("current"); });
+      observeAll();
+      scrollToPage(currentPage,false);
+    }
+  }
+  $("mode-scroll").addEventListener("click",function(){ setMode(false); });
+  $("mode-single").addEventListener("click",function(){ setMode(true); });
+
+  /* ---------- keyboard ---------- */
+  document.addEventListener("keydown",function(e){
+    if(!pdfDoc) return;
+    var t=e.target;
+    if(t && (t.tagName==="INPUT"||t.tagName==="TEXTAREA")) return;
+    if(e.key==="ArrowRight"||e.key==="PageDown"){ e.preventDefault(); goToPage(currentPage+1); }
+    else if(e.key==="ArrowLeft"||e.key==="PageUp"){ e.preventDefault(); goToPage(currentPage-1); }
+    else if(e.key==="+"||e.key==="="){ setZoom(zoom*1.2); }
+    else if(e.key==="-"||e.key==="_"){ setZoom(zoom/1.2); }
+    else if(e.key==="Home"){ e.preventDefault(); goToPage(1); }
+    else if(e.key==="End"){ e.preventDefault(); goToPage(numPages); }
+  });
+
+  /* ---------- opening files ---------- */
+  function pickFile(){ fileInput.click(); }
+  $("open-btn").addEventListener("click",pickFile);
+  $("big-open-btn").addEventListener("click",pickFile);
+  fileInput.addEventListener("change",function(){
+    if(fileInput.files && fileInput.files[0]) openFile(fileInput.files[0]);
+    fileInput.value="";
+  });
+
+  var dragDepth=0;
+  window.addEventListener("dragenter",function(e){
+    e.preventDefault(); dragDepth++;
+    $("drag-overlay").hidden=false;
+    $("drop-card").classList.add("dragging");
+  });
+  window.addEventListener("dragover",function(e){ e.preventDefault(); });
+  window.addEventListener("dragleave",function(e){
+    dragDepth--;
+    if(dragDepth<=0){ dragDepth=0; $("drag-overlay").hidden=true; $("drop-card").classList.remove("dragging"); }
+  });
+  window.addEventListener("drop",function(e){
+    e.preventDefault(); dragDepth=0;
+    $("drag-overlay").hidden=true;
+    $("drop-card").classList.remove("dragging");
+    var files=e.dataTransfer && e.dataTransfer.files;
+    if(files && files[0]) openFile(files[0]);
+  });
+
+  var passwordCallback=null;
+  $("pw-confirm").addEventListener("click",function(){
+    var pw=$("pw-input").value;
+    $("password-back").hidden=true;
+    if(passwordCallback) passwordCallback(pw);
+  });
+  $("pw-cancel").addEventListener("click",function(){
+    $("password-back").hidden=true;
+    passwordCallback=null;
+    toast("파일 열기를 취소했어요.");
+  });
+  $("pw-input").addEventListener("keydown",function(e){
+    if(e.key==="Enter") $("pw-confirm").click();
+  });
+
+  function openFile(file){
+    var isPdf=/\.pdf$/i.test(file.name)||file.type==="application/pdf";
+    if(!isPdf){ toast("PDF 파일만 열 수 있어요.",true); return; }
+    if(!window.pdfjsLib){
+      toast("PDF를 읽는 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 열어주세요.",true);
+      return;
+    }
+    toast("파일을 여는 중이에요…");
+    file.arrayBuffer().then(function(buf){
+      var task=pdfjsLib.getDocument({data:new Uint8Array(buf)});
+      task.onPassword=function(callback,reason){
+        passwordCallback=callback;
+        $("pw-desc").textContent=
+          reason===pdfjsLib.PasswordResponses.INCORRECT_PASSWORD
+            ? "비밀번호가 맞지 않아요. 다시 입력해 주세요."
+            : "이 파일의 비밀번호를 입력해 주세요.";
+        $("pw-input").value="";
+        $("password-back").hidden=false;
+        setTimeout(function(){ $("pw-input").focus(); },60);
+      };
+      return task.promise;
+    }).then(function(doc){
+      return setupDocument(doc,file.name);
+    }).catch(function(err){
+      if(err && err.name==="PasswordException"){
+        toast("비밀번호가 필요해서 파일을 열지 못했어요.",true);
+      }else{
+        toast("파일을 열지 못했어요. 손상된 PDF이거나 지원되지 않는 형식일 수 있어요.",true);
+      }
+    });
+  }
+
+  function setupDocument(doc,name){
+    if(pdfDoc){ try{ pdfDoc.destroy(); }catch(e){} }
+    if(observer) observer.disconnect();
+    pdfDoc=doc; numPages=doc.numPages; currentPage=1; zoom=1;
+    pageSizes=[]; pageEls=[]; rendered={}; renderTasks={};
+
+    var jobs=[];
+    for(var i=1;i<=numPages;i++){
+      (function(n){
+        jobs.push(doc.getPage(n).then(function(page){
+          var vp=page.getViewport({scale:1});
+          pageSizes[n-1]={w:vp.width,h:vp.height};
+        }));
+      })(i);
+    }
+    return Promise.all(jobs).then(function(){
+      viewer.innerHTML="";
+      var frag=document.createDocumentFragment();
+      for(var n=1;n<=numPages;n++){
+        var size=pageSizes[n-1]||{w:612,h:792};
+        var wrap=document.createElement("div");
+        wrap.className="page-wrap";
+        wrap.setAttribute("data-page",String(n));
+        var sheet=document.createElement("div");
+        sheet.className="page-sheet";
+        sheet.style.aspectRatio=size.w+" / "+size.h;
+        var canvas=document.createElement("canvas");
+        canvas.setAttribute("aria-label",n+"페이지");
+        var loading=document.createElement("div");
+        loading.className="page-loading";
+        loading.textContent=n+"페이지 불러오는 중…";
+        sheet.appendChild(canvas);
+        sheet.appendChild(loading);
+        var label=document.createElement("div");
+        label.className="page-label";
+        label.textContent=n+" / "+numPages;
+        wrap.appendChild(sheet);
+        wrap.appendChild(label);
+        frag.appendChild(wrap);
+        pageEls.push(wrap);
+      }
+      viewer.appendChild(frag);
+      emptyEl.hidden=true;
+      viewer.hidden=false;
+      bottombar.hidden=false;
+      fileNameEl.innerHTML="";
+      var strong=document.createElement("strong");
+      strong.textContent=name;
+      fileNameEl.appendChild(strong);
+      fileNameEl.appendChild(document.createTextNode(" · "+numPages+"페이지"));
+      fileNameEl.title=name;
+      lastViewerW=viewer.clientWidth;
+      applyPageWidth();
+      viewer.scrollTop=0;
+      if(singleMode){ goToPage(1,false); }
+      else{ observeAll(); updatePageUI(); }
+      toast(numPages+"페이지를 열었어요. 어두운 배경으로 보여줍니다.");
+    });
+  }
+})();
+</script>
+</body>
+</html>
